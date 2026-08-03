@@ -1,0 +1,20 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "anything-downloader",
+  "description": "把「登入後才看得到的影音」抓成本地檔案的 skill 集合。核心是授權分層（免授權 / cookie 匯得出 / 只能讓瀏覽器自己發請求），不是站台清單。",
+  "owner": {
+    "name": "Che Cheng"
+  },
+  "plugins": [
+    {
+      "name": "anything-downloader",
+      "version": "0.1.0",
+      "description": "影音下載 skill 集合 — Zoom 雲端錄影、Goldcast webinar、Mix with the Masters、YouTube 字幕，外加共用的「借 Safari 已登入 session 抓 URL」原語。按授權方式分層而非按站台分類，加新站時只要判斷它落在哪一層。",
+      "author": {
+        "name": "Che Cheng"
+      },
+      "source": "./plugins/anything-downloader",
+      "category": "productivity"
+    }
+  ]
+}

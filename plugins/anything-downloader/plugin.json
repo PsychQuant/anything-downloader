@@ -1,0 +1,8 @@
+{
+  "name": "anything-downloader",
+  "description": "影音下載 skill 集合 — Zoom 雲端錄影、Goldcast webinar、Mix with the Masters、YouTube 字幕，外加共用的「借 Safari 已登入 session 抓 URL」原語。按授權方式分層而非按站台分類。",
+  "version": "0.1.0",
+  "author": {
+    "name": "Che Cheng"
+  }
+}

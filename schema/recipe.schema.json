@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/PsychQuant/anything-downloader/schema/recipe.schema.json",
+  "title": "Download recipe record",
+  "description": "一筆下載配方的可驗證部分。職責是強制四個決策（授權層可辨識、產出斷言雙保險、provenance 可追、拿不到也要入庫），不是窮舉所有欄位——操作步驟刻意放在同目錄的 SKILL.md，因為那需要判斷力，鎖不住也不該鎖。",
+
+  "type": "object",
+  "required": ["schema_version", "id", "status", "access_basis", "match"],
+  "additionalProperties": false,
+
+  "properties": {
+    "schema_version": { "const": 1 },
+
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.-]*/[a-z0-9][a-z0-9-]*$",
+      "description": "穩定 slug，形如 <domain>/<variant>（例 zoom.us/cloud-recording）。同一站台可有多個 variant——Zoom 的雲端錄影與本地錄影是不同配方。"
+    },
+
+    "status": {
+      "enum": ["active", "broken", "not_available", "superseded"],
+      "description": "四者不可合併，對 download-from 的意義完全不同。broken 該重跑探測；not_available 重跑既浪費也對站方無禮。"
+    },
+
+    "superseded_by": {
+      "type": "string",
+      "description": "status=superseded 時必填（由 lint 強制）。只知道作廢卻不知道轉向誰，等於死路。"
+    },
+
+    "access_basis": {
+      "enum": ["owner", "subscriber", "public"],
+      "description": "憑什麼有權存取。設為必填是為了讓收錄標準在 PR review 時可問可答，而不是事後爭論。"
+    },
+
+    "access": {
+      "type": "object",
+      "required": ["status"],
+      "additionalProperties": false,
+      "description": "「查過，拿不到」與「還沒查」必須可區分。留空會讓後人以為是漏抓，於是重複去查一次不存在的東西。",
+      "properties": {
+        "status": {
+          "enum": ["not_available", "not_found", "not_applicable"],
+          "description": "not_available=站方不開放；not_found=找不到入口；not_applicable=此變體不適用"
+        },
+        "checked": { "type": "string", "format": "date" },
+        "note": { "type": "string" }
+      }
+    },
+
+    "match": {
+      "type": "object",
+      "required": ["url_patterns", "examples"],
+      "additionalProperties": false,
+      "properties": {
+        "url_patterns": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "Python 正則。download-from 用它從網址挑記錄。"
+        },
+        "examples": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "至少一條真實網址，且必須被自己的 url_patterns 命中（由 lint 強制）。同時是跨記錄碰撞偵測的樣本——正則交集不可判定，用實際樣本是可行的近似。"
+        }
+      }
+    },
+
+    "auth": {
+      "type": "object",
+      "required": ["tier"],
+      "additionalProperties": false,
+      "properties": {
+        "tier": {
+          "enum": ["http", "cookies", "browser"],
+          "description": "http=匿名可取；cookies=yt-dlp --cookies-from-browser 可過；browser=只能讓真實瀏覽器自己發請求（HttpOnly cookie 或站方 edge 二次檢查）。探測必須由便宜到貴。"
+        },
+        "http_viable": { "type": "boolean" },
+        "failure_mode": {
+          "type": "string",
+          "description": "失敗長什麼樣，讓後人一眼認出而不必重新診斷。例：Zoom 的 403 頁把 Forbidden 拼成 Forbbiden，那是站方自家 edge 的辨識特徵。"
+        },
+        "requires": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "外部相依（safari-browser、yt-dlp、ffmpeg）。前置檢查用，避免走到一半才發現缺工具。"
+        }
+      }
+    },
+
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "description": "預期產出。用途是讓「只拿到 1 個檔案但預期 3 個」可被偵測。",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "enum": ["video", "audio", "subtitle", "document", "archive"] },
+          "optional": { "type": "boolean", "default": false }
+        }
+      }
+    },
+
+    "validity": {
+      "type": "object",
+      "required": ["must_produce", "min_bytes"],
+      "additionalProperties": false,
+      "description": "產出斷言，同時是配方過期偵測器。兩個欄位擋的是不同失效，缺一不可——只有 min_bytes 擋不住「夠大的錯誤頁」，只有 must_produce 擋不住「型別對但截斷」的半截檔案。",
+      "properties": {
+        "must_produce": {
+          "type": "string",
+          "description": "`file` 輸出須包含的字串（例 \"ISO Media\"）。斷言內容形態而非僅長度。"
+        },
+        "min_bytes": { "type": "integer", "minimum": 1 },
+        "probe": {
+          "enum": ["ffprobe"],
+          "description": "選配。要求 duration > 0，擋掉容器合法但沒有實際串流的檔案。"
+        }
+      }
+    },
+
+    "snapshot": {
+      "type": "object",
+      "required": ["first_recorded_at", "last_verified_at", "verified_by"],
+      "additionalProperties": false,
+      "description": "兩個時間戳不可合併。first_recorded_at 只說「何時收錄」，不說「現在是否仍可行」。",
+      "properties": {
+        "first_recorded_at": { "type": "string", "format": "date" },
+        "last_verified_at": {
+          "type": "string",
+          "format": "date",
+          "description": "最後一次配方真的跑成功。staleness = now − 此值。"
+        },
+        "verified_by": {
+          "enum": ["manual", "download"],
+          "description": "download = 正常使用中自動更新。語料庫在使用中自我驗證，這是這個領域比投稿須知好拿的位置。"
+        }
+      }
+    },
+
+    "refresh": {
+      "type": "object",
+      "required": ["check_every"],
+      "additionalProperties": false,
+      "properties": {
+        "check_every": {
+          "type": "string",
+          "pattern": "^P(?!$)(\\d+Y)?(\\d+M)?(\\d+D)?$",
+          "description": "ISO 8601 duration（例 P6M）。verify-recipes 據此點名，不自動重跑下載——驗一筆 Zoom 配方要真的抓 82 MB。"
+        }
+      }
+    },
+
+    "notes": { "type": "string" }
+  },
+
+  "allOf": [
+    {
+      "description": "有配方的記錄（active / broken）才要求 auth、artifacts、validity、snapshot。對 not_available 強制這些只會逼人填假資料。",
+      "if": {
+        "properties": { "status": { "enum": ["active", "broken"] } },
+        "required": ["status"]
+      },
+      "then": { "required": ["auth", "artifacts", "validity", "snapshot"] }
+    },
+    {
+      "description": "非 active 一律要有 access 區塊說明狀況。",
+      "if": {
+        "properties": { "status": { "enum": ["broken", "not_available", "superseded"] } },
+        "required": ["status"]
+      },
+      "then": { "required": ["access"] }
+    }
+  ]
+}

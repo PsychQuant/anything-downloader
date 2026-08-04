@@ -27,6 +27,19 @@ together** — typically an order of magnitude faster.
 The bundled script encapsulates the whole flow. Prefer it over reinventing the
 steps.
 
+## Task tracking (create before starting)
+
+Use `TaskCreate` before running anything, then `TaskUpdate` as you go. The parallel
+chunked download makes progress hard to read from the terminal — without task state,
+"still stitching chunks" and "died halfway" look identical.
+
+1. Resolve the media URL (`yt-dlp` metadata probe)
+2. Decide the download path — ranged chunks vs `yt-dlp` fragments (adaptive streams
+   cannot be range-chunked)
+3. Download
+4. Verify output against `record.yaml`'s `validity` (`file` + `ffprobe`)
+5. Update `snapshot.last_verified_at` in `record.yaml` (`verified_by: download`)
+
 ## Quick start
 
 ```bash

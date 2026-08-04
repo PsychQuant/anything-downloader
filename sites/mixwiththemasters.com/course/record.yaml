@@ -1,0 +1,47 @@
+schema_version: 1
+id: mixwiththemasters.com/course
+status: active
+access_basis: subscriber
+
+match:
+  url_patterns:
+    - '^https://(www\.)?mixwiththemasters\.com/videos/'
+  examples:
+    - 'https://mixwiththemasters.com/videos/example-course-slug'
+
+auth:
+  tier: browser
+  http_viable: false
+  failure_mode: >
+    Master m3u8 的 URL 帶簽章（_hash + userId），只能在已登入的 Safari session 內
+    存取，curl 拿不到。但 sub-playlist（variant、字幕）與 segment 不需簽章 ——
+    拿到 variant URL 之後 yt-dlp 可獨立下載、不需要任何 cookie。所以只有第一步
+    需要瀏覽器。
+  requires:
+    - safari-browser
+    - yt-dlp
+    - ffmpeg
+
+artifacts:
+  - {id: video,    kind: video,    optional: false}
+  - {id: subtitle, kind: subtitle, optional: true}
+
+validity:
+  must_produce: 'ISO Media'
+  min_bytes: 1000000
+  probe: ffprobe
+
+snapshot:
+  first_recorded_at: '2026-04-25'
+  last_verified_at: '2026-04-25'
+  verified_by: manual
+
+refresh:
+  check_every: P6M
+
+notes: >
+  搬遷自 che-claude-config 的 mwtm-download skill。last_verified_at 取該 skill 的
+  最後編輯日，尚未在記錄層規範下實跑驗證 —— 不是「2026-04-25 驗過」而是「最後一次
+  有人動它是那天」，這是保守的上界。
+  字幕是單檔 WebVTT（非分段），需 ffmpeg 轉 SRT。scripts/ 另含 build_course_md.py，
+  把整門課彙整成單一 course.md，屬站台專屬後處理而非下載本身。

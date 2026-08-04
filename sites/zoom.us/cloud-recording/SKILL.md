@@ -26,6 +26,20 @@ curl 不行」。這決定了唯一可行的路徑是讓 Safari 自己去發請�
 - Safari 能開該連結：分享連結本身可存取（若有 passcode，使用者需先在 Safari 手動輸入過）。
 - 選用：`ffprobe`（驗證下載結果）。
 
+## 任務追蹤（執行前先建）
+
+開工前用 `TaskCreate` 建下列任務，逐步 `TaskUpdate`。理由：這條流程有一個**沉默失敗點**
+—— 步驟 3 點下去之後沒有進度回報，檔案要一分鐘後才出現。沒有任務狀態的話，中途放棄與
+還在下載無法區分。
+
+1. 開啟錄影頁並定位分頁（`wN.tM`）
+2. 判斷下載權限（`a.download-btn` 是否存在）
+3. 觸發下載
+4. 驗證產出（`file` + `ffprobe`，逐一對照 `record.yaml` 的 `artifacts`）
+5. 更新 `record.yaml` 的 `snapshot.last_verified_at`（`verified_by: download`）
+
+第 2 步判定為「未開放」時，直接結束並把後續任務標為不需要 —— 不要留著看起來像沒做完。
+
 ## 標準流程
 
 ### 1. 開啟錄影頁

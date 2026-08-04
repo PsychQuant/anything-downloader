@@ -1,0 +1,1 @@
+../../../../lib/fetch_via_safari.sh

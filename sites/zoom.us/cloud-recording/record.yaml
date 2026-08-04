@@ -1,0 +1,48 @@
+schema_version: 1
+id: zoom.us/cloud-recording
+status: active
+access_basis: owner
+
+match:
+  url_patterns:
+    - '^https://[a-z0-9-]+\.zoom\.us/rec/(play|share)/'
+  examples:
+    # 去識別化。Zoom 分享連結本身即為憑證 —— 真實網址不得進入公開語料庫。
+    - 'https://us06web.zoom.us/rec/play/REDACTED-RECORDING-TOKEN'
+    - 'https://us02web.zoom.us/rec/share/REDACTED-SHARE-TOKEN'
+
+auth:
+  tier: browser
+  http_viable: false
+  failure_mode: >
+    <video> 的 src 是 ssrweb.zoom.us 的 CloudFront 簽名 URL（帶 Policy / Signature /
+    Key-Pair-Id），看起來「有網址就能抓」，實際直接 curl 一律回 403 且錯誤頁把
+    Forbidden 拼成 Forbbiden —— 那是 Zoom 自家 edge 的辨識特徵，代表請求連 CDN 都
+    沒到。缺的是 HttpOnly session cookie 不是 header，補 Referer 或偽造 Safari UA
+    都無效。
+  requires:
+    - safari-browser
+
+artifacts:
+  - {id: video,      kind: video,    optional: false}
+  - {id: audio,      kind: audio,    optional: true}
+  - {id: transcript, kind: subtitle, optional: true}
+
+validity:
+  must_produce: 'ISO Media'
+  min_bytes: 1000000
+  probe: ffprobe
+
+snapshot:
+  first_recorded_at: '2026-08-03'
+  last_verified_at: '2026-08-03'
+  verified_by: manual
+
+refresh:
+  check_every: P6M
+
+notes: >
+  2026-08-03 實測一份 36 分 49 秒的會議錄影：點一次下載按鈕在約 1 分鐘內取得
+  82.2 MB MP4、24.7 MB M4A、34 KB VTT，ffprobe 兩者 duration 皆 2209.00 秒。
+  擁有者未開放下載時頁面不會有該按鈕，此時以 status: not_available 另立記錄，
+  不提供繞過方式。

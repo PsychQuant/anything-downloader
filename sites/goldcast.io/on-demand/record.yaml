@@ -1,0 +1,43 @@
+schema_version: 1
+id: goldcast.io/on-demand
+status: active
+access_basis: public
+
+match:
+  url_patterns:
+    - '^https://[a-z0-9-]+\.ondemand\.goldcast\.io/on-demand/'
+  examples:
+    - 'https://github.ondemand.goldcast.io/on-demand/00000000-0000-0000-0000-000000000000'
+
+auth:
+  tier: cookies
+  http_viable: true
+  failure_mode: >
+    多數場次匿名可取；需要註冊才看得到的場次要靠
+    yt-dlp --cookies-from-browser 帶入瀏覽器既有 session。
+  requires:
+    - yt-dlp
+    - curl
+
+artifacts:
+  - {id: video, kind: video, optional: false}
+
+validity:
+  must_produce: 'ISO Media'
+  min_bytes: 1000000
+  probe: ffprobe
+
+snapshot:
+  first_recorded_at: '2026-06-19'
+  last_verified_at: '2026-06-19'
+  verified_by: manual
+
+refresh:
+  check_every: P6M
+
+notes: >
+  搬遷自 che-claude-config 的 goldcast-video-download skill。last_verified_at 取該
+  skill 的最後編輯日，非實跑驗證日。
+  單一 MP4 由 CloudFront 供應且支援 Range，所以 scripts/goldcast-dl.sh 用平行
+  curl 分段抓再拼回，比 yt-dlp 單串流快一個數量級。遇到 HLS/DASH manifest 則無法
+  分段，退回 yt-dlp 取 fragment。

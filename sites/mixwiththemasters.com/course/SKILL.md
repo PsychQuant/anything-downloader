@@ -33,6 +33,17 @@ MwtM 走 HLS 串流：
 - Safari 開著 MwtM 影片頁，**且影片正在播放**（未播放時 `<video>.src` 可能為空）。
 - `safari-browser`、`yt-dlp`、`ffmpeg`、`python3` 在 PATH。
 
+## 任務追蹤（執行前先建）
+
+開工前用 `TaskCreate` 建任務，逐步 `TaskUpdate`。這條流程比多數站台長，且**每個 part
+是獨立的失敗單位** —— 抓到第 5 part 掛掉時，任務狀態是唯一能看出前 4 part 已完成的地方。
+
+1. 取得 master m3u8（借 Safari session；唯一需要瀏覽器的一步）
+2. 挑 variant URL
+3. **每個 part 各一個任務**：下載 MP4 + 字幕轉 SRT + 驗證產出
+4. 彙整 `course.md`
+5. 更新 `record.yaml` 的 `snapshot.last_verified_at`（`verified_by: download`）
+
 ## 使用方式
 
 ### 推薦：一行指令

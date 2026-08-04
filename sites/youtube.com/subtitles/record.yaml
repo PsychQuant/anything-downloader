@@ -1,0 +1,42 @@
+schema_version: 1
+id: youtube.com/subtitles
+status: active
+access_basis: public
+
+match:
+  url_patterns:
+    - '^https://(www\.)?youtube\.com/(watch\?v=|playlist\?list=)'
+    - '^https://youtu\.be/'
+  examples:
+    - 'https://www.youtube.com/watch?v=EXAMPLE1234'
+    - 'https://www.youtube.com/playlist?list=EXAMPLEPLAYLIST'
+    - 'https://youtu.be/EXAMPLE1234'
+
+auth:
+  tier: http
+  http_viable: true
+  requires:
+    - yt-dlp
+
+artifacts:
+  - {id: subtitle, kind: subtitle, optional: false}
+
+validity:
+  # SRT 是純文字，`file` 對 UTF-8 內容回報含 "text"。門檻取小 —— 一段短字幕
+  # 可能只有幾百 bytes，但空檔或錯誤頁擋得掉。
+  must_produce: 'text'
+  min_bytes: 100
+
+snapshot:
+  first_recorded_at: '2026-02-04'
+  last_verified_at: '2026-02-04'
+  verified_by: manual
+
+refresh:
+  check_every: P6M
+
+notes: >
+  搬遷自 che-claude-config 的 yt-subtitle-downloader skill。last_verified_at 取該
+  skill 的最後編輯日，非實跑驗證日；這是四筆記錄裡最舊的一筆。
+  僅適用影片本身已上傳字幕的情況。自動產生字幕（ASR）刻意不抓 —— 品質不足以
+  當逐字稿用，需要的話走 bestasr 重新轉錄。

@@ -1,82 +1,145 @@
 # anything-downloader
 
-把「登入後才看得到的影音」抓成本地檔案的 Claude Code skill 集合。
+下載配方的一手語料庫。記錄「某個站台的影音要怎麼抓下來」，可驗證、可共享、越用越準。
 
-## 這個 repo 的組織原則
+## 為什麼是語料庫而不是一堆說明文件
 
-**不是按站台分類，是按「授權怎麼拿」分層。**
+一份手寫的「怎麼從 X 下載」文件，寫完的那一刻就開始腐爛，而且**沒有任何機制能告訴你它
+爛了**。站台改版之後，文件安靜地繼續存在並給出錯誤指示。
 
-寫了幾個站之後會發現：站台看起來全都不一樣，但真正的變異只有一個軸 —— 你要怎麼證明
-自己有權存取。而這只有三種答案。授權拿到之後，下載那半段幾乎都一樣（`yt-dlp` 吃
-HLS/DASH、`curl` ranged chunk 吃單一 MP4），沒什麼好抽象的。
+這個 repo 的每筆記錄都帶著可機器檢查的斷言與最後驗證日期。配方失效時，斷言會當場失敗，
+而不是等使用者困惑地照著做。
 
-| 層 | 判準 | 做法 | 現有例子 |
-|---|---|---|---|
-| **L1 免授權** | 匿名開無痕視窗也看得到 | `yt-dlp` 直接吃 | `yt-subtitle-downloader` |
-| **L2 cookie 匯得出來** | `yt-dlp --cookies-from-browser` 過得了 | 同上，加 cookie 參數 | `goldcast-video-download` |
-| **L3 cookie 匯不出來** | HttpOnly cookie，或站方 edge 有二次檢查 | 讓瀏覽器**自己**發請求 | `mwtm-download`、`zoom-recording-download` |
+### 核心：下載有即時地面真相
 
-### 加新站的判斷流程
+驗證一份文件是否過期，只能重新抓來比對 —— 讀了它並不會知道它錯了。
+
+下載不一樣：**檔案要嘛是合法的媒體容器，要嘛是錯誤頁。** 所以每筆記錄的 `validity`
+斷言身兼兩職：
+
+- 這次下載成功了嗎
+- 這筆配方還準嗎
+
+推論是這個 repo 的關鍵設計：**語料庫在正常使用中自我驗證**。每次成功下載就更新一次
+`last_verified_at`，不需要 cron，也不該有 —— 驗證一筆 Zoom 配方要真的抓 82 MB。
+
+## 結構
 
 ```
-1. yt-dlp "<url>"                          → 過了就是 L1，收工
-2. yt-dlp --cookies-from-browser safari    → 過了就是 L2，收工
-3. 到這裡就是 L3，再分兩種：
-   a. 頁面上有原生下載按鈕  → safari-browser click 它（最省事，見 zoom-recording-download）
-   b. 沒有，但有簽名 media URL → safari-authorized-fetch 抓 manifest，
-                                 再把 variant 丟給 yt-dlp（見 mwtm-download）
+sites/<domain>/<variant>/
+├── record.yaml     ← 可驗證的部分（授權層、產出斷言、provenance）
+└── SKILL.md        ← 操作步驟與踩坑（需要判斷力，鎖不住也不該鎖）
+
+plugins/anything-downloader/skills/     ← 只有 3 個註冊 skill
+├── download-from/                      入口
+├── add-download-recipe/                收錄新站
+└── verify-recipes/                     新鮮度盤點
+
+schema/recipe.schema.json               記錄結構
+scripts/{validate,match,verify_recipes}.py
+lib/fetch_via_safari.sh                 借 Safari session 抓 URL
 ```
 
-**永遠先試 1 和 2。** L3 的成本高一個數量級，不要一開始就跳過去。
+**註冊 skill 刻意只有 3 個。** 每個註冊 skill 的 description 都常駐在 context 裡；把每個
+站台都註冊成 skill 會讓 context 成本隨站數線性成長。語料庫則可以無限長大 —— 100 站仍然
+只有 3 筆 description。
 
-### L3 的兩個共通踩坑
+## 授權分層
 
-這兩個坑每個 L3 站都會踩，寫在 `safari-authorized-fetch` 裡：
+站台看起來全都不一樣，但真正的變異只有一個軸：**你要怎麼證明自己有權存取。** 探測必須
+由便宜到貴，不可跳級。
 
-- `safari-browser js` **不 await Promise** —— `fetch()` 的結果要 stash 到全域變數再輪詢。
-- `safari-browser js --output` 對某些 response **寫出 0 bytes** —— 改用 stdout 重導向。
-
-還有一個辨識訣竅：**看 403 頁面是誰發的**。如果錯誤訊息拼字奇怪（Zoom 是 `Forbbiden`），
-那是站方自家 edge，代表請求連 CDN 都沒到，補 header 沒用、缺的是 cookie。
-
-## 內含 skills
-
-| Skill | 對象 | 層 |
+| `auth.tier` | 判準 | 做法 |
 |---|---|---|
-| `zoom-recording-download` | Zoom 雲端錄影（MP4 + M4A + VTT） | L3a |
-| `mwtm-download` | Mix with the Masters（含 course.md 彙整） | L3b |
-| `goldcast-video-download` | Goldcast webinar / 研討會錄影 | L2 |
-| `yt-subtitle-downloader` | YouTube 既有字幕（非自動產生） | L1 |
-| `safari-authorized-fetch` | 共用原語：借 Safari session 抓 URL | L3 基礎 |
+| `http` | 匿名可取 | `yt-dlp` 直接吃 |
+| `cookies` | cookie 匯得出來 | `yt-dlp --cookies-from-browser` |
+| `browser` | HttpOnly cookie，或站方 edge 有簽章以外的二次檢查 | 讓瀏覽器自己發請求 |
 
-## 安裝
+`browser` 層再分兩種，差別很大：
+
+- **頁面自己有下載按鈕** → `safari-browser click` 它。最省事。
+- **只有簽名的 media URL** → 借 session 抓 manifest，variant 交給 `yt-dlp`（那步不需要
+  任何 cookie）。
+
+### 辨識訣竅
+
+**看 403 是誰發的。** 錯誤訊息拼字奇怪（Zoom 把 Forbidden 拼成 `Forbbiden`）通常是站方
+自家 edge，代表請求連 CDN 都沒到 —— 缺的是 cookie 不是 header，補 Referer 或偽造 UA 是
+浪費時間。
+
+**HTTP 200 不等於成功。** bot 挑戰頁與錯誤頁都回 200，而且錯誤頁的內容穩定不變 —— 若拿
+它去算 hash 做新鮮度檢查，會永遠回報「沒變動」而實際上什麼都沒監看。這就是為什麼
+`validity` 要斷言內容形態而非僅長度。
+
+## 用法
 
 ```bash
-claude plugin marketplace add ~/Developer/anything-downloader
+# 查某個網址有沒有配方
+python3 scripts/match.py "https://..."
+
+# 驗證整個語料庫（schema + lint + 跨記錄碰撞）
+python3 scripts/validate.py
+
+# 盤點新鮮度
+python3 scripts/verify_recipes.py --stale
+
+# 測試
+python3 -m pytest tests/ -q
+```
+
+安裝成 plugin：
+
+```bash
+claude plugin marketplace add <此 repo>
 claude plugin install anything-downloader@anything-downloader
 ```
 
-## 相依
+## 收錄標準
 
-- `safari-browser`（L3 必需）—— 來自 `psychquant-claude-plugins`
-- `yt-dlp`、`ffmpeg`、`python3`
+> 這份語料庫記錄的是**如何行使你本來就有的存取權**，不是如何取得你沒有的權限。
+
+| 收 | 不收 |
+|---|---|
+| 自己的會議錄影、已訂閱內容、公開 webinar | 繞過 DRM（Widevine / FairPlay 等） |
+| 站方自己提供下載功能的 | 繞過付費牆或權限控制 |
+| 借使用者已登入的 session | 大量或自動化抓取；共享帳號憑證 |
+
+`access_basis`（`owner` / `subscriber` / `public`）是必填欄位，作用是讓這條線在 PR review
+時**可問可答**，而不是事後爭論。
+
+**拿不到的站台也要入庫**，用 `status: not_available` 加 `access.checked`。「查過，站方不
+開放」與「還沒查」若無法區分，後人會重複去查一次不存在的東西。
+
+### 貢獻須知
+
+- **`examples` 必須去識別化。** 很多站的分享連結**本身就是憑證** —— Zoom 的
+  `/rec/share/<token>` 任何人拿到就能看。這是公開 repo，真實網址不得寫進去。
+- **`last_verified_at` 只填你真的驗過的日期。** 沒實跑就不要填今天。整個語料庫的價值
+  建立在這個數字不說謊上。
+- `auth.tier: browser` 的記錄 CI 無法自動驗證，會標成 `NEEDS_AGENT`。PR 請附上實際跑過
+  一次的產出（`file` 與 `ffprobe` 輸出）。
+
+詳細流程見 `add-download-recipe` skill。
+
+## 現有記錄
+
+| 記錄 | 層 | 產出 |
+|---|---|---|
+| `zoom.us/cloud-recording` | browser（原生下載鈕） | MP4 + M4A + VTT |
+| `mixwiththemasters.com/course` | browser（借 session 抓 manifest） | MP4 + SRT + course.md |
+| `goldcast.io/on-demand` | cookies | MP4 |
+| `youtube.com/subtitles` | http | SRT |
+
+其中只有 `zoom.us/cloud-recording` 是在本記錄層規範下實跑驗證過的；另外三筆搬遷自
+`che-claude-config`，`last_verified_at` 取各自的最後編輯日，是上界而非驗證日（記錄的
+`notes` 有註明）。
 
 ## 刻意不收的東西
 
-以下都會下載檔案，但**不是**同一件事，收進來只會讓這個 repo 的邊界糊掉：
+以下都會下載檔案，但不是同一件事，收進來只會讓邊界糊掉：Google Drive 增量同步、
+把本地檔案搬去 iCloud（方向相反）、綁特定專案目錄結構的下載器、轉錄 workflow 的一環、
+網頁 mirror。
 
-| 排除 | 理由 |
-|---|---|
-| `drive-download` | 檔案增量同步，不是影音；綁 `gws` OAuth 與特定研究資料夾 |
-| `icloud-video-archive` | 是把本地檔案搬去 iCloud，方向相反 |
-| `edupsy-downloader` | 綁 educator 教學專案的目錄結構 |
-| `plaud-transcriber:plaud-download` | 是轉錄 workflow 的一環，不獨立 |
-| `safari-scraper` | 網頁 mirror，不是媒體檔 |
+## 設計文件
 
-之後若某個真的變成通用的，再搬進來。
-
-## 誠實邊界
-
-只處理**使用者本來就有權存取**的內容 —— 自己的會議錄影、已訂閱的課程、公開的 webinar。
-遇到站方沒開放下載的（例如沒有下載按鈕的 Zoom 錄影），各 skill 一律明講拿不到，不提供
-繞過 DRM 或權限控制的做法。
+`docs/superpowers/specs/2026-08-04-anything-downloader-record-layer-design.md`

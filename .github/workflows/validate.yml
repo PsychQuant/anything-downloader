@@ -1,0 +1,37 @@
+name: validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 安裝相依
+        run: pip install pyyaml jsonschema pytest
+
+      - name: 測試
+        run: python3 -m pytest tests/ -q
+
+      # schema + lint + 跨記錄碰撞。exit 1 即擋 PR。
+      - name: 驗證語料庫
+        run: python3 scripts/validate.py
+
+      # 需要真實瀏覽器的配方 CI 驗不了。這一步只把它們列出來提醒 reviewer 索取
+      # 實跑證據 —— 靜默略過等於謊報「全部驗過」。
+      - name: 列出需人工驗證的記錄
+        run: |
+          python3 scripts/validate.py | grep '^NEEDS_AGENT' || \
+            echo "本次無 browser tier 記錄。"
+
+      # 只報告不擋。「哪筆該重驗」需要人判斷：冷門配方可能完全正常，只是沒人用。
+      - name: 新鮮度盤點
+        run: python3 scripts/verify_recipes.py

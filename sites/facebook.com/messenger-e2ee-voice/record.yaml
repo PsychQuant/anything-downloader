@@ -1,0 +1,63 @@
+schema_version: 1
+id: facebook.com/messenger-e2ee-voice
+status: active
+access_basis: owner
+
+match:
+  url_patterns:
+    - '^https://(www\.)?facebook\.com/messages/e2ee/t/\d+'
+  examples:
+    # 去識別化。Thread id 指認一段私人對話，不得進入語料庫；用純數字佔位以維持
+    # 自身 url_patterns 命中（validate.py 會檢查）。
+    - 'https://www.facebook.com/messages/e2ee/t/000000000000000'
+
+auth:
+  tier: browser
+  http_viable: false
+  failure_mode: >
+    與多數站台的失效類別不同：**這裡不會出現 403**。端對端加密的語音訊息，CDN 上的
+    位元組本身就是密文，抓下來也是亂碼 —— 缺的不是憑證而是金鑰，所以 yt-dlp、
+    curl、`--cookies-from-browser` 全部無效，補 header 更是白費。播放由
+    `www.fbsbx.com/maw_proxy_page/?__cci=<token>` 這個跨來源沙箱 iframe 負責，父頁
+    `document.querySelectorAll('audio').length` 為 0；把該 iframe 的 URL 單獨開成
+    分頁得到空殼（`document.body.innerText.length === 0`），因為金鑰要靠父頁
+    postMessage 餵進去。訊息選單只有「回覆／收回訊息／釘選／檢舉」，聊天室資訊的
+    「檔案」分頁只列檔案附件，語音訊息不在其中 —— 站方沒有提供任何下載入口。
+  requires:
+    - safari-browser
+    - python3
+    - ffmpeg
+
+artifacts:
+  - {id: audio, kind: audio, optional: false}
+
+validity:
+  must_produce: 'MPEG ADTS, layer III'
+  min_bytes: 10000
+  probe: ffprobe
+
+snapshot:
+  first_recorded_at: '2026-08-06'
+  last_verified_at: '2026-08-06'
+  verified_by: manual
+
+refresh:
+  check_every: P3M
+
+notes: >
+  2026-08-06 實測一則 30 分 45 秒的語音訊息：於父頁 hook `URL.createObjectURL` 截獲
+  解密後的 Blob（5,536,773 bytes），經 FileReader 轉 base64 帶出後還原，`file` 為
+  "Audio file with ID3 version 2.4.0 / MPEG ADTS, layer III, v2, 24 kbps, 16 kHz,
+  Monaural"，`ffprobe` duration 1845.58 秒。
+  可行性來自一個同源推論：blob URL 受同源限制，跨來源 iframe 用不了 facebook.com
+  的 blob，所以解密後的資料一定先在父頁 realm 產生再以結構化複製交給 iframe ——
+  iframe 進不去，反而證明父頁攔得到。
+  Blob 的 MIME 標為 `audio/wav` 但實際內容是 MP3（Lavf58 編碼），副檔名必須依 `file`
+  的輸出決定，不可信 `blob.type`。`crypto.subtle.decrypt` 同場 hook 為 0 命中，
+  表示解密不走 WebCrypto；留著該 hook 是為了讓「沒命中」本身可被觀察到。
+  refresh 取 P3M（較 Zoom 的 P6M 短）：Messenger 的 DOM 與 aria-label 改版頻繁，且
+  定位播放鍵的部分依 UI 語言而異。
+  兩個沉默失敗點（皆不報錯，見 SKILL.md）：分頁在背景時 Safari 節流，訊息歷史不會
+  延伸載入、音訊也不解密；訊息在可視範圍外時 UI 永遠停在「載入中……」。
+  min_bytes 10 KB ≈ 3 秒 24 kbps 音訊，短於此的語音留言會被誤判為失敗；本配方的用途
+  是取回值得歸檔的長錄音，接受這個下界。

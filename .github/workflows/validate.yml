@@ -3,7 +3,10 @@ name: validate
 on:
   pull_request:
   push:
-    branches: [main]
+    # 本地預設分支目前叫 master，GitHub 新 repo 預設叫 main。兩個都列，
+    # 免得日後改名時 push 觸發器安靜地不再啟動 —— 不會跑的 CI 比沒有 CI 更糟，
+    # 因為綠燈的缺席看起來跟「還沒推」一模一樣。
+    branches: [main, master]
 
 jobs:
   validate:

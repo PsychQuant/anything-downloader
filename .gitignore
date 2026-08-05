@@ -8,3 +8,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# git worktree 的工作副本。只擋 worktrees/ 而非整個 .claude/ ——
+# 之後若要放專案層 settings 或 skill，那些該進版控。
+.claude/worktrees/

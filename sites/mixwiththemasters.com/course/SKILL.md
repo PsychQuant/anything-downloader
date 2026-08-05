@@ -46,12 +46,24 @@ MwtM 走 HLS 串流：
 
 ## 使用方式
 
+### 先設定 `$REC`
+
+底下所有指令都用 `$REC` 指向**本記錄自己的目錄**。設一次，之後沿用：
+
+```bash
+REC="<語料庫根>/sites/mixwiththemasters.com/course"
+```
+
+`<語料庫根>` 是 anything-downloader 的 checkout 路徑。不寫死絕對路徑，因為語料庫可能
+被 clone 到任何位置、或以 plugin 形式安裝 —— 硬編的路徑在作者本機以外一律是錯的，而且
+錯得很安靜（`No such file or directory` 看起來像環境問題，不像配方問題）。
+
 ### 推薦：一行指令
 
 切到音樂 workspace（或任何你想要存檔的目錄），執行：
 
 ```bash
-~/.claude/skills/mwtm-download/scripts/download_part.sh
+"$REC/scripts/download_part.sh"
 ```
 
 預設輸出到相對路徑 `references/mix-with-masters/<slug>/partN.{mp4,srt}`，英文字幕、1080p。
@@ -67,7 +79,7 @@ Flags：
 
 例：抓中文字幕、720p：
 ```bash
-~/.claude/skills/mwtm-download/scripts/download_part.sh --lang zh --quality 720
+"$REC/scripts/download_part.sh" --lang zh --quality 720
 ```
 
 ### 失敗 fallback：手動逐步
@@ -87,15 +99,15 @@ safari-browser js --url "mixwiththemasters" 'JSON.stringify(Array.from(document.
 
 #### 3. 用 fetch_via_safari.sh 取 master playlist
 ```bash
-~/.claude/skills/mwtm-download/scripts/fetch_via_safari.sh "mixwiththemasters" "<master-url>"
+"$REC/scripts/fetch_via_safari.sh" "mixwiththemasters" "<master-url>"
 ```
 回傳的 `#EXT-X-MEDIA:TYPE=SUBTITLES` 行裡有每種語言的字幕 m3u8 URL；底下的 `hls_NNN_.m3u8` 是各畫質的 variant。
 
 #### 4. 抓字幕 → 轉 SRT
 ```bash
-SUB_PL=$(~/.claude/skills/mwtm-download/scripts/fetch_via_safari.sh "mixwiththemasters" "<sub-m3u8>")
+SUB_PL=$("$REC/scripts/fetch_via_safari.sh" "mixwiththemasters" "<sub-m3u8>")
 VTT_URL=$(printf '%s\n' "$SUB_PL" | grep '\.vtt')
-~/.claude/skills/mwtm-download/scripts/fetch_via_safari.sh "mixwiththemasters" "$VTT_URL" > /tmp/x.vtt
+"$REC/scripts/fetch_via_safari.sh" "mixwiththemasters" "$VTT_URL" > /tmp/x.vtt
 ffmpeg -y -i /tmp/x.vtt out.srt
 ```
 
@@ -132,7 +144,7 @@ MwtM 一個 workshop 通常有 5-10 個 parts。抓完 part 1 後：
 
 ```bash
 cd references/mix-with-masters/<slug>
-python3 ~/.claude/skills/mwtm-download/scripts/build_course_md.py
+python3 "$REC/scripts/build_course_md.py"
 ```
 
 產出 `course.md`，內容：
@@ -168,13 +180,13 @@ https://mixwiththemasters.com/videos/<slug>
 如果某門課特殊（gap 分布不同），可以調 threshold：
 
 ```bash
-python3 ~/.claude/skills/mwtm-download/scripts/build_course_md.py --gap 4.0
+python3 "$REC/scripts/build_course_md.py" --gap 4.0
 ```
 
 可以先這樣分析 gap 分布找適合的閾值：
 
 ```python
-import sys; sys.path.insert(0, '/Users/che/.claude/skills/mwtm-download/scripts')
+import os, sys; sys.path.insert(0, os.path.join(os.environ['REC'], 'scripts'))
 from build_course_md import parse_srt
 from pathlib import Path
 for p in sorted(Path('.').glob('part*.srt')):

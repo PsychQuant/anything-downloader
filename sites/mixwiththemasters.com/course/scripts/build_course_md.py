@@ -14,7 +14,10 @@ overview page metadata from Safari (the tab whose URL ends with
 Run from the course directory:
 
     cd references/mix-with-masters/<slug>
-    python3 ~/.claude/skills/mwtm-download/scripts/build_course_md.py
+    python3 "$REC/scripts/build_course_md.py"
+
+where REC is this record's directory in the corpus
+(<corpus-root>/sites/mixwiththemasters.com/course).
 
 Or pass --dir explicitly. The Safari overview tab must be open for metadata
 scraping; the script will print clear errors if it can't find what it needs.

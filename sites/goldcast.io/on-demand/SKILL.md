@@ -42,9 +42,14 @@ chunked download makes progress hard to read from the terminal — without task 
 
 ## Quick start
 
+`$REC` points at this record's own directory. Set it once — never hard-code an
+absolute path, since the corpus may be cloned anywhere or installed as a plugin.
+
 ```bash
+REC="<corpus-root>/sites/goldcast.io/on-demand"
+
 cd ~/Downloads        # or wherever the file should land
-~/.claude/skills/goldcast-video-download/scripts/goldcast-dl.sh \
+"$REC/scripts/goldcast-dl.sh" \
   "https://github.ondemand.goldcast.io/on-demand/<uuid>"
 ```
 

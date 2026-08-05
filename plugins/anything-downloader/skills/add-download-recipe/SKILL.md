@@ -123,6 +123,21 @@ access:
   別人重新診斷的時間
 - **誠實邊界** —— 這個配方在什麼情況下不適用
 
+### 路徑一律用 `$REC`，不寫死
+
+指令若要叫本記錄自己的腳本，先讓讀者設一個指向**本記錄目錄**的變數，之後全用它：
+
+```bash
+REC="<語料庫根>/sites/<domain>/<flow>"
+
+"$REC/scripts/your_script.sh"
+```
+
+寫死 `/Users/你的帳號/...` 或 `~/.claude/skills/...` 有三個問題：在別人機器上一定是錯的、
+把你的帳號名帶進公開 PR、而且**錯得很安靜** —— 使用者看到的是 `No such file or directory`，
+看起來像自己的環境壞了，不像配方寫錯。`scripts/validate.py` 會擋下這兩種寫法；
+`/Users/<you>/Downloads` 這種明顯的佔位符不受影響。
+
 ## Step 7 — 驗證並開 PR
 
 ```bash

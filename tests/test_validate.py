@@ -10,7 +10,13 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-from validate import lint_record, check_collisions, schema_errors  # noqa: E402
+from validate import (  # noqa: E402
+    lint_record,
+    check_collisions,
+    schema_errors,
+    portability_errors,
+    scan_portability,
+)
 
 
 def base_record(**overrides):
@@ -223,3 +229,69 @@ def test_bad_status_value_rejected():
 def test_bad_auth_tier_rejected():
     rec = base_record(auth={"tier": "magic", "http_viable": False})
     assert schema_errors(rec) != []
+
+
+# ---------------------------------------------------------------------------
+# 可攜性檢查：記錄目錄裡的檔案不得寫死作者本機的路徑。
+#
+# 這條規則來自一個真實缺陷：語料庫從 ~/.claude/skills/ 搬過來時，檔案內容搬了、
+# 指令裡的路徑沒改，10 處仍指回原目錄。schema 與 lint_record 只看 record.yaml，
+# 完全看不見旁邊的 SKILL.md —— CI 全綠，配方卻在作者本機以外一律失效。
+# 而且失效得很安靜：`No such file or directory` 看起來像使用者的環境問題。
+#
+# 對公開語料庫還有第二層意義：/Users/<name> 會把貢獻者的帳號名帶進 PR。
+# ---------------------------------------------------------------------------
+
+
+def test_hardcoded_home_path_rejected():
+    """不擋會怎樣：配方只在作者本機能跑，別人 clone 下來全斷。"""
+    text = 'bash "/Users/alice/Developer/corpus/scripts/dl.sh"'
+    errs = portability_errors(text, "sites/x.com/y/SKILL.md")
+    assert errs, "寫死 /Users/<name> 的路徑必須被擋下"
+    assert "/Users/alice" in errs[0]
+
+
+def test_hardcoded_linux_home_rejected():
+    """不擋會怎樣：同上，只是換成 Linux 貢獻者。"""
+    assert portability_errors("cd /home/bob/corpus", "p")
+
+
+def test_placeholder_home_path_allowed():
+    """<...> 顯然是佔位符不是真路徑，擋它只會逼作者改寫成更差的說明。"""
+    assert not portability_errors("cd /Users/<you>/Downloads", "p")
+
+
+def test_reference_to_claude_skills_tree_rejected():
+    """不擋會怎樣：正是搬遷時留下的那 10 處 —— 指回一個即將被刪的目錄。"""
+    errs = portability_errors('"~/.claude/skills/mwtm-download/scripts/dl.sh"', "p")
+    assert errs
+    assert ".claude/skills" in errs[0]
+
+
+def test_rec_convention_allowed():
+    """$REC 是本語料庫的約定寫法，必須通過，否則規則本身沒有出路。"""
+    assert not portability_errors('"$REC/scripts/download_part.sh"', "p")
+
+
+def test_error_message_names_the_file_and_line():
+    """錯誤訊息要能直接跳到現場。只說「有硬編路徑」等於要人重新找一次。"""
+    text = "line one\nbash /Users/carol/x.sh\n"
+    errs = portability_errors(text, "sites/x.com/y/SKILL.md")
+    assert "sites/x.com/y/SKILL.md" in errs[0]
+    assert ":2" in errs[0], f"應標出行號 2，實際：{errs[0]}"
+
+
+def test_scan_walks_record_directory(tmp_path):
+    """整合：真的會走訪記錄目錄底下的 .md/.sh/.py，而不只是 record.yaml。"""
+    rec = tmp_path / "sites" / "x.com" / "y"
+    (rec / "scripts").mkdir(parents=True)
+    (rec / "record.yaml").write_text("id: x.com/y\n")
+    (rec / "SKILL.md").write_text("run /Users/dave/x.sh\n")
+    (rec / "scripts" / "dl.sh").write_text("#!/bin/sh\ncd ~/.claude/skills/old\n")
+    (rec / "note.bin").write_bytes(b"\x00/Users/eve/x")  # 非文字檔不掃
+
+    errs = scan_portability(tmp_path)
+    joined = "\n".join(errs)
+    assert "SKILL.md" in joined
+    assert "dl.sh" in joined
+    assert "note.bin" not in joined

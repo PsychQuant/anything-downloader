@@ -126,6 +126,58 @@ def load_records(root):
     return out
 
 
+# 記錄目錄裡可能寫指令的檔案。副檔名白名單而非黑名單：漏掃一種格式只是少擋一次，
+# 誤把二進位檔當文字讀則會噴一堆假警報。
+_TEXT_SUFFIXES = {".md", ".sh", ".py", ".yaml", ".yml", ".txt", ".json"}
+
+# /Users/<name> 或 /home/<name>。`(?!<)` 放行 `/Users/<you>/Downloads` 這種佔位符——
+# 那顯然不是真路徑，擋它只會逼作者把說明改得更難讀。
+_HOME_PATH_RE = re.compile(r"(?:/Users/|/home/)(?!<)[A-Za-z0-9._-]+")
+
+# 語料庫刻意不是 registered-skill tree。指回 ~/.claude/skills/ 的路徑在別人機器上
+# 一定是空的，而且錯得很安靜。
+_SKILL_TREE_RE = re.compile(r"~?/?\.claude/skills/")
+
+
+def portability_errors(text: str, path: str) -> list[str]:
+    """找出寫死作者本機路徑的行。
+
+    只有 record.yaml 走 schema 與 lint_record，旁邊的 SKILL.md 與 scripts 沒人看——
+    語料庫從 ~/.claude/skills/ 搬過來時，就是這樣留下 10 處指回舊目錄的路徑而 CI 全綠。
+
+    對公開語料庫還有第二層意義：/Users/<name> 會把貢獻者的帳號名一起帶進 PR。
+    """
+    errors: list[str] = []
+    for lineno, line in enumerate(text.splitlines(), start=1):
+        for m in _HOME_PATH_RE.finditer(line):
+            errors.append(
+                f"{path}:{lineno}: 寫死本機路徑 {m.group(0)}——"
+                f"改用相對路徑或本記錄的 $REC 變數"
+            )
+        if _SKILL_TREE_RE.search(line):
+            errors.append(
+                f"{path}:{lineno}: 指向 .claude/skills/——"
+                f"語料庫不是 registered-skill tree，改用 $REC"
+            )
+    return errors
+
+
+def scan_portability(root: Path) -> list[str]:
+    """走訪 root 底下所有文字檔做可攜性檢查。"""
+    errors: list[str] = []
+    for p in sorted(root.rglob("*")):
+        if not p.is_file() or p.suffix not in _TEXT_SUFFIXES:
+            continue
+        if any(part.startswith(".") for part in p.relative_to(root).parts):
+            continue
+        try:
+            text = p.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue  # 讀不動就不是我們該檢查的東西
+        errors.extend(portability_errors(text, str(p.relative_to(root))))
+    return errors
+
+
 def main(argv):
     target = Path(argv[1]) if len(argv) > 1 else ROOT / "sites"
     if not target.exists():
@@ -148,6 +200,7 @@ def main(argv):
             needs_agent.append(path)
 
     errors.extend(check_collisions([(r, p) for r, p in records if "__parse_error__" not in r]))
+    errors.extend(scan_portability(target))
 
     for e in errors:
         print(f"ERROR  {e}")

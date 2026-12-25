@@ -34,8 +34,8 @@ description: |
 ## 用法
 
 ```bash
-python3 scripts/verify_recipes.py            # 全部
-python3 scripts/verify_recipes.py --stale    # 只列過期的
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/verify_recipes.py            # 全部
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/verify_recipes.py --stale    # 只列過期的
 ```
 
 ## 輸出的四種狀態

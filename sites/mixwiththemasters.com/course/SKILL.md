@@ -54,7 +54,8 @@ MwtM 走 HLS 串流：
 REC="<語料庫根>/sites/mixwiththemasters.com/course"
 ```
 
-`<語料庫根>` 是 anything-downloader 的 checkout 路徑。不寫死絕對路徑，因為語料庫可能
+`<語料庫根>` 是放著 `sites/` 的那個目錄，也就是 `match.py` 印出的「步驟」路徑裡
+`/sites/` 前面那一段。不寫死絕對路徑，因為語料庫可能
 被 clone 到任何位置、或以 plugin 形式安裝 —— 硬編的路徑在作者本機以外一律是錯的，而且
 錯得很安靜（`No such file or directory` 看起來像環境問題，不像配方問題）。
 

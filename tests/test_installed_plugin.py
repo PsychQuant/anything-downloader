@@ -22,8 +22,11 @@ MARKETPLACE = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_tex
 PLUGIN = REPO / MARKETPLACE["plugins"][0]["source"]
 
 CORPUS_DIRS = ("scripts", "lib", "schema", "sites")
+SKILLS = sorted(p.parent.name for p in PLUGIN.glob("skills/*/SKILL.md"))
 
-_ROOT_REF = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\s\"'`)）]+)")
+# `}` 後面可以先關引號："${CLAUDE_PLUGIN_ROOT}"/scripts/... 也是合法寫法。
+_ROOT_REF = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}[\"']?/([^\s\"'`)）]+)")
+_UNQUOTED_ROOT = re.compile(r"(?<!\")\$\{CLAUDE_PLUGIN_ROOT\}\S*")
 _FENCED_BASH = re.compile(r"^```bash\n(.*?)^```", re.S | re.M)
 # 前面不是路徑的一部分，也就是相對於「目前目錄」的寫法。
 _CWD_RELATIVE = re.compile(rf"(?<![\w/.$}}-])(?:\./)?(?:{'|'.join(CORPUS_DIRS)})/\S+")
@@ -57,9 +60,12 @@ def corpus_files(root):
 
 def test_symlinks_stay_inside_repo():
     # 不擋會怎樣：指到 repo 外的 symlink 在作者本機一切正常，安裝時被安靜地略過。
-    for p in PLUGIN.rglob("*"):
-        if p.is_symlink():
-            assert REPO in p.resolve(strict=True).parents, f"{p} 指到 repo 外面"
+    # rglob 不會走進 symlink 指到的目錄，所以四個資料夾的本體要另外掃。
+    links = [p for root in (PLUGIN, *(REPO / d for d in CORPUS_DIRS))
+             for p in root.rglob("*") if p.is_symlink()]
+    assert links
+    for p in links:
+        assert REPO in p.resolve(strict=True).parents, f"{p} 指到 repo 外面"
 
 
 def test_whole_corpus_is_present(plugin_root):
@@ -68,12 +74,21 @@ def test_whole_corpus_is_present(plugin_root):
     assert corpus_files(plugin_root) == expected
 
 
-@pytest.mark.parametrize("skill", ["download-from", "add-download-recipe", "verify-recipes"])
+@pytest.mark.parametrize("skill", SKILLS)
 def test_skill_only_names_paths_inside_plugin(plugin_root, skill):
     text = (plugin_root / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+    assert "../" not in text, f"{skill} 往上層目錄找檔案，安裝後那裡是空的"
     for ref in _ROOT_REF.findall(text):
         assert ".." not in Path(ref).parts, f"{skill} 指到 plugin 目錄外面：{ref}"
         assert list(plugin_root.glob(ref)), f"{skill} 提到的 {ref} 不在 plugin 裡"
+
+
+@pytest.mark.parametrize("skill", SKILLS)
+def test_plugin_root_is_quoted_in_commands(skill):
+    """路徑會以純文字代進指令；目錄名稱有空格時，沒加引號就會被 shell 切成兩段。"""
+    text = (PLUGIN / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+    for block in _FENCED_BASH.findall(text):
+        assert _UNQUOTED_ROOT.findall(block) == [], f"{skill} 的路徑沒有加雙引號"
 
 
 @pytest.mark.parametrize("skill", ["download-from", "verify-recipes"])
@@ -115,3 +130,6 @@ def test_validate_and_verify_run_from_unrelated_cwd(plugin_root, tmp_path):
     r = run(plugin_root / "scripts" / "verify_recipes.py", cwd=tmp_path)
     assert r.returncode == 0, r.stdout + r.stderr
     assert f"共 {count} 筆" in r.stdout
+    # 安裝版與 checkout 各有一份語料庫，報告不講是哪一份就會被當成另一份來讀。
+    location = Path(re.search(r"^語料庫：(.+)$", r.stdout, re.M).group(1))
+    assert location.is_absolute() and location.samefile(plugin_root / "sites")

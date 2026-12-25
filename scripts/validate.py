@@ -184,7 +184,8 @@ def main(argv):
         print(f"找不到 {target}", file=sys.stderr)
         return 1
 
-    records = load_records(target)
+    # load_records 以 ROOT（絕對路徑）為基準算相對路徑，命令列給的相對路徑要先轉成絕對。
+    records = load_records(target.resolve())
     if not records:
         print(f"{target} 底下沒有 record.yaml")
         return 0

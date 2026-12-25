@@ -29,6 +29,8 @@ if [ -z "$URL" ]; then
   exit 2
 fi
 
+# Expand as ${A[@]+"${A[@]}"}: bash < 4.4 (macOS ships 3.2) treats a plain
+# "${A[@]}" on an empty array as an unbound variable under `set -u`.
 YTDLP_COOKIE_ARGS=()
 if [ -n "${GOLDCAST_DL_COOKIES:-}" ]; then
   YTDLP_COOKIE_ARGS=(--cookies-from-browser "$GOLDCAST_DL_COOKIES")
@@ -36,7 +38,7 @@ fi
 
 # 1. Resolve title + direct media URL in a single extraction pass.
 #    --print emits title on the first line, then one URL per selected format.
-INFO="$(yt-dlp --no-warnings "${YTDLP_COOKIE_ARGS[@]}" \
+INFO="$(yt-dlp --no-warnings ${YTDLP_COOKIE_ARGS[@]+"${YTDLP_COOKIE_ARGS[@]}"} \
           --print title --print urls "$URL" 2>/dev/null || true)"
 TITLE="$(printf '%s\n' "$INFO" | sed -n '1p')"
 MEDIA_URL="$(printf '%s\n' "$INFO" | tail -n1)"
@@ -58,7 +60,7 @@ fi
 case "$MEDIA_URL" in
   *.m3u8*|*.mpd*|*manifest*)
     echo "Detected adaptive stream — downloading with yt-dlp (-N $N)…" >&2
-    yt-dlp --no-warnings "${YTDLP_COOKIE_ARGS[@]}" -N "$N" \
+    yt-dlp --no-warnings ${YTDLP_COOKIE_ARGS[@]+"${YTDLP_COOKIE_ARGS[@]}"} -N "$N" \
            -o "${OUT}.%(ext)s" "$URL"
     exit $?
     ;;
@@ -76,7 +78,7 @@ HAS_RANGE="$(printf '%s' "$HDRS" | grep -iq '^accept-ranges:[[:space:]]*bytes' &
 # 5a. No Range support (or unknown size) → single-stream yt-dlp fallback.
 if [ "$HAS_RANGE" != "yes" ] || ! [[ "$TOTAL" =~ ^[0-9]+$ ]]; then
   echo "Server has no Range support — falling back to yt-dlp single stream…" >&2
-  yt-dlp --no-warnings "${YTDLP_COOKIE_ARGS[@]}" -o "${OUT}.%(ext)s" "$URL"
+  yt-dlp --no-warnings ${YTDLP_COOKIE_ARGS[@]+"${YTDLP_COOKIE_ARGS[@]}"} -o "${OUT}.%(ext)s" "$URL"
   exit $?
 fi
 

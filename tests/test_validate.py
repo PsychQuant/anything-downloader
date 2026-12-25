@@ -7,9 +7,11 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
+import validate  # noqa: E402
 from validate import (  # noqa: E402
     lint_record,
     check_collisions,
@@ -295,3 +297,28 @@ def test_scan_walks_record_directory(tmp_path):
     assert "SKILL.md" in joined
     assert "dl.sh" in joined
     assert "note.bin" not in joined
+
+
+# ---------------------------------------------------------------- 命令列
+
+
+def test_main_accepts_relative_subtree(tmp_path, monkeypatch, capsys):
+    """不擋會怎樣：用法說明裡的 `validate.py sites/zoom.us` 直接拋 ValueError，
+    退出碼又剛好是 1，看起來像配方有錯。CI 只跑不帶引數的版本，不會發現。
+    """
+    root = tmp_path.resolve()
+    for site in ("x.com", "y.com"):
+        rec = root / "sites" / site / "thing"
+        rec.mkdir(parents=True)
+        (rec / "record.yaml").write_text(
+            yaml.safe_dump(base_record(auth={"tier": "browser", "http_viable": False})),
+            encoding="utf-8",
+        )
+    monkeypatch.setattr(validate, "ROOT", root)
+    monkeypatch.chdir(root)
+
+    assert validate.main(["validate.py", "sites/x.com"]) == 0
+
+    out = capsys.readouterr().out
+    assert "1 筆記錄，0 個錯誤" in out                # 只驗指定的子樹
+    assert "sites/x.com/thing/record.yaml" in out    # 路徑仍以 repo 根為基準

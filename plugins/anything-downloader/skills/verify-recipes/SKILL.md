@@ -34,9 +34,13 @@ description: |
 ## 用法
 
 ```bash
-python3 scripts/verify_recipes.py            # 全部
-python3 scripts/verify_recipes.py --stale    # 只列過期的
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/verify_recipes.py"            # 全部
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/verify_recipes.py" --stale    # 只列過期的
 ```
+
+這兩行盤點的是 **plugin 自己帶的語料庫**，輸出第一行會印出它的位置。從 GitHub 安裝時那是
+快取副本，看不到 checkout 裡改過的記錄。使用者正在 anything-downloader repo 的 checkout 裡
+維護記錄時，改在 checkout 根目錄執行 `python3 scripts/verify_recipes.py`。
 
 ## 輸出的四種狀態
 

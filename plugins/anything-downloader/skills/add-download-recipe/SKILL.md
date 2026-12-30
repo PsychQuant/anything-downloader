@@ -64,6 +64,11 @@ validity:
 
 ## Step 4 — 寫 `record.yaml`
 
+從這一步起，所有指令都在 anything-downloader repo 的 checkout 根目錄執行。從 GitHub
+安裝的 plugin 只是快取副本：更新時會被換掉、沒有 `tests/`、也開不了 PR。手邊沒有 checkout
+時，先問使用者要不要 clone `https://github.com/PsychQuant/anything-downloader`；不要的話，把
+記錄內容回報給使用者就好，不要寫進快取副本。
+
 從既有樣本複製起手最快：
 
 ```bash

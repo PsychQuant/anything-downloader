@@ -62,7 +62,8 @@ def main(argv):
         return 2
 
     rec, path = hits[0]
-    skill = Path(path).parent / "SKILL.md"
+    # 絕對路徑：呼叫端通常不在語料庫目錄裡，印相對路徑會讓它照著讀卻找不到檔案。
+    skill = (ROOT / path).parent / "SKILL.md"
     print(f"命中  {rec.get('id')}")
     print(f"  status       {rec.get('status')}")
     print(f"  auth.tier    {(rec.get('auth') or {}).get('tier', '—')}")

@@ -74,6 +74,8 @@ def classify(record, today=None):
 
 def main(argv):
     only_stale = "--stale" in argv
+    # 安裝版與 checkout 各有一份語料庫，不印出來就看不出這份報告講的是哪一份。
+    print(f"語料庫：{ROOT / 'sites'}\n")
     records = load_records(ROOT / "sites")
     if not records:
         print("語料庫是空的。")

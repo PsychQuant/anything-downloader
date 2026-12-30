@@ -34,11 +34,21 @@ plugins/anything-downloader/skills/     ← 只有 3 個註冊 skill
 ├── download-from/                      入口
 ├── add-download-recipe/                收錄新站
 └── verify-recipes/                     新鮮度盤點
+plugins/anything-downloader/{scripts,lib,schema,sites}    ← symlink，指回 repo 根目錄的本體
 
 schema/recipe.schema.json               記錄結構
 scripts/{validate,match,verify_recipes}.py
 lib/fetch_via_safari.sh                 借 Safari session 抓 URL
 ```
+
+**plugin 目錄裡的四個 symlink 不是重複檔案，不要刪。** 從 GitHub 安裝時只會複製
+`plugins/anything-downloader/`，symlink 會在那時換成實際內容 —— 少了它們，裝出來的
+plugin 就沒有語料庫。skill 因此用 `"${CLAUDE_PLUGIN_ROOT}/scripts/..."` 查語料庫，不往上找
+`../../`；收錄與寫回記錄的指令則在這個 repo 的 checkout 根目錄執行。
+
+Windows 的 Git 預設可能不建立 symlink（`core.symlinks=false`），四個連結會變成純文字檔，
+安裝仍然回報成功但查不到任何配方。加入 marketplace 或 clone 之前，先開啟開發者模式並執行
+`git config --global core.symlinks true`。
 
 **註冊 skill 刻意只有 3 個。** 每個註冊 skill 的 description 都常駐在 context 裡；把每個
 站台都註冊成 skill 會讓 context 成本隨站數線性成長。語料庫則可以無限長大 —— 100 站仍然

@@ -30,10 +30,13 @@ description: |
 ## Step 1 — 比對語料庫
 
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/../../scripts/match.py "<url>"
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/match.py" "<url>"
 ```
 
-或直接掃：讀 `sites/*/*/record.yaml`，用 `match.url_patterns`（Python 正則）比對網址。
+命中時會印出該筆 `SKILL.md` 的完整路徑。配方裡寫的 `<語料庫根>`（或 `<corpus-root>`）就是
+`${CLAUDE_PLUGIN_ROOT}`。
+
+或直接掃：讀 `${CLAUDE_PLUGIN_ROOT}/sites/*/*/record.yaml`，用 `match.url_patterns`（Python 正則）比對網址。
 
 | 結果 | 下一步 |
 |---|---|
@@ -91,7 +94,7 @@ safari-browser snapshot -c --window N --tab-in-window M
 多數影音站只有 master playlist 需要簽章，**variant 與 segment 不需要**：
 
 ```bash
-MASTER=$(${CLAUDE_PLUGIN_ROOT}/../../lib/fetch_via_safari.sh "<分頁URL子字串>" "$MASTER_URL")
+MASTER=$("${CLAUDE_PLUGIN_ROOT}/lib/fetch_via_safari.sh" "<分頁URL子字串>" "$MASTER_URL")
 VARIANT=$(printf '%s\n' "$MASTER" | grep -m1 '^https.*1080')
 yt-dlp --hls-prefer-native -f b -o out.mp4 "$VARIANT"       # 這步不需要任何 cookie
 ```
@@ -148,7 +151,13 @@ ffprobe -v error -show_entries format=duration \
 | 未命中且探測成功 | 新增記錄 → 交給 `add-download-recipe` |
 | 未命中且探測全敗 | 新增 `status: not_available` 記錄 → 交給 `add-download-recipe` |
 
-改完跑 `python3 scripts/validate.py`，然後提議開 PR（這是公開語料庫，你的修正對別人有用）。
+**改在 anything-downloader repo 的 checkout 裡。** 從 GitHub 安裝的 plugin 只是快取副本，
+改在那裡的話，plugin 一更新就跟著消失。手邊沒有 checkout 時，先問使用者要不要 clone
+`https://github.com/PsychQuant/anything-downloader`；不要的話，把該改的內容回報給使用者就好，
+不要改快取副本。
+
+改完在 checkout 裡跑 `python3 scripts/validate.py`，然後提議開 PR（這是公開語料庫，你的修正
+對別人有用）。
 
 **語料庫在正常使用中自我驗證** —— 每次成功下載就是一次 verify。這是這個領域比一般文件
 語料庫好拿的位置，別浪費：驗證通過卻不回寫 `last_verified_at`，等於白跑一次驗證。
